@@ -11,8 +11,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  APP_NAME: student-management-system
-  APP_DIR: /opt/student-management-system
+  APP_NAME: student-management
+  APP_DIR: /home/ubuntu/student-management-system
   # Node listens privately on localhost:3000. Nginx exposes the app on ports 80/443.
   APP_PORT: 3000
 
