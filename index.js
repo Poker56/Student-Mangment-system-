@@ -144,101 +144,192 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Student Management System CI/CD</title>
+    <title>Student Management System</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
     <style>
       :root {
         color-scheme: light;
-        --ink: #17212b;
-        --muted: #5d6b78;
-        --line: #d8e0e8;
+        --ink: #0f172a;
+        --muted: #64748b;
+        --line: #e2e8f0;
         --panel: #ffffff;
-        --soft: #f4f7fa;
-        --navy: #163d59;
-        --teal: #14796f;
+        --soft: #f8fafc;
+        --navy-1: #0b2a4a;
+        --navy-2: #163d59;
+        --teal: #0f9c8f;
+        --teal-dark: #0b7d72;
         --amber: #d99a21;
-        --red: #b33a3a;
+        --red: #dc4747;
+        --red-dark: #b93333;
+        --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+        --shadow-md: 0 8px 24px -8px rgba(15, 23, 42, 0.16);
+        --shadow-lg: 0 20px 44px -20px rgba(11, 42, 74, 0.35);
+        --radius: 14px;
       }
 
       * { box-sizing: border-box; }
 
       body {
         margin: 0;
-        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         color: var(--ink);
-        background: #eef3f6;
+        background:
+          radial-gradient(1100px 480px at 12% -10%, rgba(15, 156, 143, 0.08), transparent),
+          radial-gradient(900px 420px at 100% 0%, rgba(11, 42, 74, 0.06), transparent),
+          #f1f5f9;
+        -webkit-font-smoothing: antialiased;
       }
 
       header {
-        background: var(--navy);
+        background: linear-gradient(120deg, var(--navy-1) 0%, var(--navy-2) 55%, #0e4a63 100%);
         color: #fff;
-        padding: 24px clamp(18px, 4vw, 44px);
+        padding: 30px clamp(18px, 4vw, 48px);
+        box-shadow: var(--shadow-lg);
+        position: relative;
+        overflow: hidden;
+      }
+
+      header::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(600px 220px at 85% -40%, rgba(15, 156, 143, 0.35), transparent);
+        pointer-events: none;
       }
 
       .topbar {
-        max-width: 1180px;
+        max-width: 1200px;
         margin: 0 auto;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 18px;
+        position: relative;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 46px;
+        flex-shrink: 0;
+        border-radius: 12px;
+        background: linear-gradient(135deg, var(--teal), #0c6f65);
+        box-shadow: 0 6px 16px -4px rgba(15, 156, 143, 0.55);
+        font-family: "Sora", Inter, sans-serif;
+        font-weight: 800;
+        font-size: 1.15rem;
+        color: #fff;
       }
 
       .brand strong {
         display: block;
-        font-size: clamp(1.35rem, 2.8vw, 2.1rem);
-        letter-spacing: 0;
+        font-family: "Sora", Inter, sans-serif;
+        font-size: clamp(1.3rem, 2.6vw, 1.85rem);
+        letter-spacing: -0.01em;
+        font-weight: 700;
       }
 
       .brand span {
         display: block;
-        margin-top: 4px;
-        color: rgba(255, 255, 255, 0.78);
+        margin-top: 3px;
+        color: rgba(255, 255, 255, 0.72);
+        font-size: 0.92rem;
       }
 
       .health {
-        border: 1px solid rgba(255, 255, 255, 0.28);
-        border-radius: 8px;
-        padding: 10px 12px;
-        color: rgba(255, 255, 255, 0.86);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(6px);
+        border-radius: 999px;
+        padding: 9px 16px;
+        color: rgba(255, 255, 255, 0.92);
+        font-size: 0.86rem;
+        font-weight: 600;
+      }
+
+      .health-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #34d399;
+        box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.25);
       }
 
       main {
-        max-width: 1180px;
+        max-width: 1200px;
         margin: 0 auto;
-        padding: 28px clamp(18px, 4vw, 44px) 46px;
+        padding: 32px clamp(18px, 4vw, 48px) 56px;
       }
 
       .stats {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 14px;
-        margin-bottom: 18px;
+        gap: 16px;
+        margin-bottom: 22px;
       }
 
       .stat, .form-panel, .table-panel {
         background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: 8px;
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-sm);
+        transition: box-shadow 0.2s ease, transform 0.2s ease;
       }
 
       .stat {
-        padding: 18px;
+        padding: 20px 22px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .stat:hover {
+        box-shadow: var(--shadow-md);
+        transform: translateY(-2px);
       }
 
       .stat span {
         color: var(--muted);
-        font-size: 0.92rem;
+        font-size: 0.86rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
       }
 
       .stat strong {
         display: block;
-        margin-top: 7px;
-        font-size: 2rem;
+        margin-top: 6px;
+        font-family: "Sora", Inter, sans-serif;
+        font-size: 2.1rem;
+        color: var(--navy-1);
+      }
+
+      .stat-icon {
+        width: 42px;
+        height: 42px;
+        flex-shrink: 0;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        font-size: 1.15rem;
+        background: linear-gradient(135deg, rgba(15, 156, 143, 0.14), rgba(15, 156, 143, 0.05));
       }
 
       .grid {
         display: grid;
-        grid-template-columns: 360px minmax(0, 1fr);
+        grid-template-columns: 380px minmax(0, 1fr);
         gap: 18px;
         align-items: start;
       }
@@ -248,65 +339,93 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
       }
 
       .panel-title {
-        padding: 16px 18px;
+        padding: 18px 22px;
         border-bottom: 1px solid var(--line);
         background: var(--soft);
-        font-weight: 800;
+        font-family: "Sora", Inter, sans-serif;
+        font-weight: 700;
+        font-size: 1.02rem;
+        color: var(--navy-1);
+        display: flex;
+        align-items: center;
+        gap: 9px;
       }
 
       form.create {
-        padding: 18px;
+        padding: 22px;
         display: grid;
-        gap: 12px;
+        gap: 15px;
       }
 
       label {
         display: grid;
-        gap: 6px;
+        gap: 7px;
         color: var(--muted);
-        font-size: 0.9rem;
+        font-size: 0.86rem;
+        font-weight: 600;
       }
 
       input, select {
         width: 100%;
-        min-height: 42px;
-        border: 1px solid #c4ced8;
-        border-radius: 6px;
-        padding: 0 11px;
+        min-height: 44px;
+        border: 1.5px solid var(--line);
+        border-radius: 9px;
+        padding: 0 13px;
         font: inherit;
         color: var(--ink);
         background: #fff;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      input:focus, select:focus {
+        outline: none;
+        border-color: var(--teal);
+        box-shadow: 0 0 0 3px rgba(15, 156, 143, 0.15);
       }
 
       button {
-        min-height: 42px;
+        min-height: 44px;
         border: 0;
-        border-radius: 6px;
-        padding: 0 14px;
+        border-radius: 9px;
+        padding: 0 16px;
         font: inherit;
-        font-weight: 800;
+        font-weight: 700;
         color: #fff;
-        background: var(--teal);
+        background: linear-gradient(135deg, var(--teal), var(--teal-dark));
+        box-shadow: 0 6px 14px -4px rgba(15, 156, 143, 0.5);
         cursor: pointer;
+        transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+      }
+
+      button:hover {
+        transform: translateY(-1px);
+        filter: brightness(1.04);
+      }
+
+      button:active {
+        transform: translateY(0);
       }
 
       .icon-button {
         min-height: 34px;
         color: #fff;
-        background: var(--red);
-        font-size: 0.86rem;
+        background: linear-gradient(135deg, var(--red), var(--red-dark));
+        box-shadow: 0 4px 10px -3px rgba(220, 71, 71, 0.5);
+        font-size: 0.84rem;
+        font-weight: 700;
       }
 
       .alert, .notice {
-        margin: 0 18px 14px;
-        padding: 11px 12px;
-        border-radius: 6px;
+        margin: 0 22px 16px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        font-size: 0.9rem;
       }
 
       .alert {
-        border: 1px solid #efb6b6;
-        background: #fff0f0;
-        color: #7f2424;
+        border: 1px solid #f3c2c2;
+        background: #fff1f1;
+        color: #8a2b2b;
       }
 
       .alert p {
@@ -321,6 +440,7 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         border: 1px solid #b8dbc9;
         background: #eefaf4;
         color: #0c5b41;
+        font-weight: 600;
       }
 
       .table-wrap {
@@ -335,7 +455,7 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
       }
 
       th, td {
-        padding: 14px 16px;
+        padding: 15px 22px;
         border-bottom: 1px solid var(--line);
         text-align: left;
         vertical-align: middle;
@@ -343,31 +463,60 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
 
       th {
         color: var(--muted);
-        background: #fbfcfd;
-        font-size: 0.86rem;
+        background: var(--soft);
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
+      tbody tr {
+        transition: background 0.12s ease;
+      }
+
+      tbody tr:hover {
+        background: rgba(15, 156, 143, 0.04);
+      }
+
+      tbody tr:last-child td {
+        border-bottom: none;
+      }
+
+      td strong {
+        font-weight: 700;
       }
 
       td span {
         display: block;
         margin-top: 3px;
         color: var(--muted);
-        font-size: 0.88rem;
+        font-size: 0.86rem;
       }
 
       .badge {
         display: inline-block;
         margin: 0;
-        padding: 5px 9px;
+        padding: 5px 11px;
         border-radius: 999px;
-        color: #7a4d04;
+        color: #8a5a06;
         background: #fff3d6;
-        font-weight: 800;
-        font-size: 0.82rem;
+        font-weight: 700;
+        font-size: 0.78rem;
+        letter-spacing: 0.02em;
       }
 
       .badge.active {
         color: #0e5944;
         background: #ddf6eb;
+      }
+
+      footer {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 0 clamp(18px, 4vw, 48px) 40px;
+        color: var(--muted);
+        font-size: 0.84rem;
+        text-align: center;
       }
 
       @media (max-width: 860px) {
@@ -386,22 +535,25 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
     <header>
       <div class="topbar">
         <div class="brand">
-          <strong>Student Management System CI/CD</strong>
-          <span>Manage students, courses, years, and enrollment status.</span>
+          <div class="brand-mark">SM</div>
+          <div>
+            <strong>Student Management System</strong>
+            <span>Manage students, courses, years, and enrollment status.</span>
+          </div>
         </div>
-        <div class="health">Live app health: OK</div>
+        <div class="health"><span class="health-dot"></span> System status: Operational</div>
       </div>
     </header>
     <main>
       <section class="stats" aria-label="Student summary">
-        <div class="stat"><span>Total Students</span><strong>${total}</strong></div>
-        <div class="stat"><span>Active Students</span><strong>${active}</strong></div>
-        <div class="stat"><span>Courses</span><strong>${courses}</strong></div>
+        <div class="stat"><div><span>Total Students</span><strong>${total}</strong></div><div class="stat-icon">🎓</div></div>
+        <div class="stat"><div><span>Active Students</span><strong>${active}</strong></div><div class="stat-icon">✅</div></div>
+        <div class="stat"><div><span>Courses</span><strong>${courses}</strong></div><div class="stat-icon">📚</div></div>
       </section>
 
       <section class="grid">
         <aside class="form-panel">
-          <div class="panel-title">Add Student</div>
+          <div class="panel-title">➕ Add Student</div>
           ${noticePanel}
           ${errorPanel}
           <form class="create" method="post" action="/students">
@@ -433,7 +585,7 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         </aside>
 
         <section class="table-panel">
-          <div class="panel-title">Student Records</div>
+          <div class="panel-title">🗂️ Student Records</div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -453,6 +605,7 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         </section>
       </section>
     </main>
+    <footer>Student Management System &middot; Built with Node.js, secured and deployed via GitHub Actions</footer>
   </body>
 </html>`;
 }
