@@ -182,21 +182,21 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
       }
 
       header {
-        background: linear-gradient(120deg, var(--navy-1) 0%, var(--navy-2) 55%, #0e4a63 100%);
-        color: #fff;
-        padding: 30px clamp(18px, 4vw, 48px);
-        box-shadow: var(--shadow-lg);
-        position: relative;
-        overflow: hidden;
-      }
+  background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
+  color: #fff;
+  padding: 30px clamp(18px, 4vw, 48px);
+  box-shadow: var(--shadow-lg);
+  position: relative;
+  overflow: hidden;
+}
 
       header::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        background: radial-gradient(600px 220px at 85% -40%, rgba(15, 156, 143, 0.35), transparent);
-        pointer-events: none;
-      }
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(600px 220px at 85% -40%, rgba(255,255,255,0.18), transparent);
+  pointer-events: none;
+}
 
       .topbar {
         max-width: 1200px;
