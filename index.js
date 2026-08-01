@@ -189,6 +189,64 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+// --- Small presentation helpers --------------------------------------------
+// Deterministically map a name/course string to a color from a curated
+// palette so the same student/course always renders with the same colour,
+// without needing to store a color on each record.
+const AVATAR_PALETTE = [
+  ['#6366f1', '#8b5cf6'], // indigo -> violet
+  ['#ec4899', '#f43f5e'], // pink -> rose
+  ['#0ea5e9', '#6366f1'], // sky -> indigo
+  ['#10b981', '#0ea5e9'], // emerald -> sky
+  ['#f59e0b', '#f43f5e'], // amber -> rose
+  ['#8b5cf6', '#ec4899'], // violet -> pink
+];
+
+const COURSE_PALETTE = [
+  { bg: '#eef2ff', fg: '#4338ca' }, // indigo
+  { bg: '#fdf2f8', fg: '#be185d' }, // pink
+  { bg: '#ecfeff', fg: '#0e7490' }, // cyan
+  { bg: '#f0fdf4', fg: '#15803d' }, // green
+  { bg: '#fffbeb', fg: '#b45309' }, // amber
+  { bg: '#f5f3ff', fg: '#6d28d9' }, // violet
+];
+
+function seedIndex(value, length) {
+  const str = String(value || '');
+  let hash = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+  }
+  return hash % length;
+}
+
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  const first = parts[0][0] || '';
+  const last = parts.length > 1 ? parts[parts.length - 1][0] : '';
+  return (first + last).toUpperCase();
+}
+
+function avatarGradient(seed) {
+  const [from, to] = AVATAR_PALETTE[seedIndex(seed, AVATAR_PALETTE.length)];
+  return `linear-gradient(135deg, ${from}, ${to})`;
+}
+
+function courseColors(course) {
+  return COURSE_PALETTE[seedIndex(course, COURSE_PALETTE.length)];
+}
+
+const STATUS_STYLES = {
+  Active: { bg: '#dcfce7', fg: '#15803d', dot: '#22c55e' },
+  'On Hold': { bg: '#fef3c7', fg: '#b45309', dot: '#f59e0b' },
+  Graduated: { bg: '#ede9fe', fg: '#6d28d9', dot: '#8b5cf6' },
+};
+
+function statusStyle(status) {
+  return STATUS_STYLES[status] || { bg: '#f1f5f9', fg: '#475569', dot: '#94a3b8' };
+}
+
 function parseBody(req) {
   return new Promise((resolve, reject) => {
     let body = '';
@@ -248,21 +306,20 @@ function loginPage({ error = '', username = '' } = {}) {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sign In · Student Management System</title>
+    <title>Sign In &middot; Student Management System</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
     <style>
       :root {
-        color-scheme: light;
-        --ink: #0f172a;
-        --muted: #64748b;
-        --line: #e2e8f0;
-        --navy-1: #0b2a4a;
-        --navy-2: #163d59;
-        --teal: #0f9c8f;
-        --teal-dark: #0b7d72;
-        --red: #dc4747;
-        --shadow-lg: 0 20px 44px -20px rgba(11, 42, 74, 0.35);
+        color-scheme: dark;
+        --ink: #f4f2fb;
+        --muted: #b3aed6;
+        --line: rgba(255, 255, 255, 0.16);
+        --indigo: #8b7cf6;
+        --violet: #a78bfa;
+        --pink: #e9a8f2;
+        --glass: rgba(255, 255, 255, 0.07);
+        --shadow-lg: 0 40px 90px -30px rgba(20, 10, 50, 0.75);
       }
 
       * { box-sizing: border-box; }
@@ -274,110 +331,171 @@ function loginPage({ error = '', username = '' } = {}) {
         place-items: center;
         font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
         color: var(--ink);
-        background:
-          radial-gradient(1100px 480px at 12% -10%, rgba(15, 156, 143, 0.10), transparent),
-          radial-gradient(900px 420px at 100% 10%, rgba(11, 42, 74, 0.10), transparent),
-          #f1f5f9;
+        position: relative;
+        overflow: hidden;
         padding: 24px;
+        background:
+          linear-gradient(180deg, #100c22 0%, #211a41 22%, #362a5f 42%, #4c3d74 62%, #6c5a8f 82%, #8571a3 100%);
+      }
+
+      .stars {
+        position: fixed;
+        inset: 0;
+        background-image:
+          radial-gradient(1.4px 1.4px at 8% 12%, #fff, transparent),
+          radial-gradient(1px 1px at 22% 28%, #fff, transparent),
+          radial-gradient(1.2px 1.2px at 38% 8%, #fff, transparent),
+          radial-gradient(1px 1px at 54% 22%, #fff, transparent),
+          radial-gradient(1.6px 1.6px at 68% 6%, #fff, transparent),
+          radial-gradient(1px 1px at 82% 18%, #fff, transparent),
+          radial-gradient(1.2px 1.2px at 94% 30%, #fff, transparent),
+          radial-gradient(1px 1px at 14% 42%, #fff, transparent),
+          radial-gradient(1.4px 1.4px at 46% 38%, #fff, transparent),
+          radial-gradient(1px 1px at 74% 44%, #fff, transparent),
+          radial-gradient(1.2px 1.2px at 30% 55%, #fff, transparent),
+          radial-gradient(1px 1px at 88% 50%, #fff, transparent);
+        background-repeat: repeat;
+        background-size: 340px 340px;
+        opacity: 0.75;
+        animation: twinkle 5s ease-in-out infinite;
+        pointer-events: none;
+      }
+
+      @keyframes twinkle {
+        0%, 100% { opacity: 0.55; }
+        50% { opacity: 0.9; }
+      }
+
+      .field-glow {
+        position: fixed;
+        bottom: -10%;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 140%;
+        height: 55%;
+        background:
+          radial-gradient(60% 100% at 20% 100%, rgba(139, 124, 246, 0.35), transparent),
+          radial-gradient(50% 100% at 80% 100%, rgba(233, 168, 242, 0.28), transparent),
+          radial-gradient(70% 100% at 50% 100%, rgba(76, 61, 116, 0.55), transparent);
+        filter: blur(30px);
+        pointer-events: none;
       }
 
       .card {
+        position: relative;
+        z-index: 1;
         width: 100%;
-        max-width: 380px;
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: 16px;
+        max-width: 460px;
+        padding: 46px 44px 40px;
+        border-radius: 28px;
+        background: var(--glass);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        backdrop-filter: blur(28px) saturate(160%);
+        -webkit-backdrop-filter: blur(28px) saturate(160%);
         box-shadow: var(--shadow-lg);
-        overflow: hidden;
+        text-align: center;
+        animation: rise 0.55s ease both;
       }
 
-      .card-header {
-        background: linear-gradient(120deg, var(--navy-1) 0%, var(--navy-2) 55%, #0e4a63 100%);
-        padding: 28px 30px;
-        color: #fff;
-        text-align: center;
+      @keyframes rise {
+        from { opacity: 0; transform: translateY(16px); }
+        to { opacity: 1; transform: translateY(0); }
       }
 
       .brand-mark {
-        margin: 0 auto 12px;
+        margin: 0 auto 18px;
         width: 46px;
         height: 46px;
         display: grid;
         place-items: center;
-        border-radius: 12px;
-        background: linear-gradient(135deg, var(--teal), #0c6f65);
-        box-shadow: 0 6px 16px -4px rgba(15, 156, 143, 0.55);
-        font-family: "Sora", Inter, sans-serif;
-        font-weight: 800;
+        border-radius: 50%;
+        border: 2px dashed rgba(167, 139, 250, 0.7);
+        color: var(--violet);
+        font-size: 1.1rem;
       }
 
-      .card-header strong {
-        display: block;
+      h1 {
+        margin: 0 0 10px;
         font-family: "Sora", Inter, sans-serif;
-        font-size: 1.3rem;
+        font-size: 2.1rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
       }
 
-      .card-header span {
-        display: block;
-        margin-top: 4px;
-        color: rgba(255, 255, 255, 0.72);
-        font-size: 0.88rem;
+      h1 .accent {
+        background: linear-gradient(90deg, var(--violet), var(--pink));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      .subtitle {
+        margin: 0 0 30px;
+        color: var(--muted);
+        font-size: 0.95rem;
+        line-height: 1.55;
       }
 
       form {
-        padding: 28px 30px 30px;
         display: grid;
-        gap: 15px;
+        gap: 20px;
+        text-align: left;
       }
 
       label {
         display: grid;
-        gap: 7px;
+        gap: 8px;
         color: var(--muted);
-        font-size: 0.86rem;
+        font-size: 0.82rem;
         font-weight: 600;
       }
 
       input {
         width: 100%;
-        min-height: 44px;
-        border: 1.5px solid var(--line);
-        border-radius: 9px;
-        padding: 0 13px;
+        min-height: 50px;
+        border: 1.5px solid rgba(255, 255, 255, 0.16);
+        border-radius: 14px;
+        padding: 0 18px;
         font: inherit;
         color: var(--ink);
-        background: #fff;
+        background: rgba(255, 255, 255, 0.06);
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
       }
+
+      input::placeholder { color: rgba(244, 242, 251, 0.4); }
 
       input:focus {
         outline: none;
-        border-color: var(--teal);
-        box-shadow: 0 0 0 3px rgba(15, 156, 143, 0.15);
+        border-color: var(--violet);
+        background: rgba(255, 255, 255, 0.1);
+        box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.2);
       }
 
       button {
-        min-height: 44px;
+        min-height: 50px;
         border: 0;
-        border-radius: 9px;
+        border-radius: 14px;
         padding: 0 16px;
         font: inherit;
         font-weight: 700;
-        color: #fff;
-        background: linear-gradient(135deg, var(--teal), var(--teal-dark));
-        box-shadow: 0 6px 14px -4px rgba(15, 156, 143, 0.5);
+        color: #241c3d;
+        background: linear-gradient(135deg, #ffffff, #efe9ff);
+        box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.55);
         cursor: pointer;
         margin-top: 4px;
+        transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
       }
 
-      button:hover { filter: brightness(1.04); }
+      button:hover { transform: translateY(-1px); filter: brightness(1.03); }
+      button:active { transform: translateY(0); }
 
       .alert {
         margin: 0;
-        padding: 11px 13px;
-        border-radius: 9px;
-        border: 1px solid #f3c2c2;
-        background: #fff1f1;
-        color: #8a2b2b;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(251, 113, 133, 0.4);
+        background: rgba(251, 113, 133, 0.12);
+        color: #ffd7dd;
         font-size: 0.88rem;
       }
 
@@ -385,61 +503,70 @@ function loginPage({ error = '', username = '' } = {}) {
 
       .footnote {
         text-align: center;
-        margin-top: -4px;
+        margin-top: 6px;
         color: var(--muted);
         font-size: 0.8rem;
       }
     </style>
   </head>
   <body>
+    <div class="stars"></div>
+    <div class="field-glow"></div>
     <div class="card">
-      <div class="card-header">
-        <div class="brand-mark">SM</div>
-        <strong>Student Management System</strong>
-        <span>Sign in to continue</span>
-      </div>
+      <div class="brand-mark">🎓</div>
+      <h1>Welcome <span class="accent">back!</span></h1>
+      <p class="subtitle">Sign in to manage students, courses, and enrollment status.</p>
       <form method="post" action="/login">
         ${errorPanel}
         <label>Username
-          <input name="username" required autofocus value="${escapeHtml(username)}" />
+          <input name="username" required autofocus placeholder="Enter your username" value="${escapeHtml(username)}" />
         </label>
         <label>Password
-          <input type="password" name="password" required />
+          <input type="password" name="password" required placeholder="Enter your password" />
         </label>
-        <button type="submit">Sign In</button>
+        <button type="submit">Log In</button>
         <p class="footnote">Authorized access only. All sign-ins are logged.</p>
       </form>
     </div>
   </body>
 </html>`;
 }
-
 function layout({ students, errors = [], values = {}, notice = '' }) {
   const total = students.length;
   const active = students.filter((student) => student.status === 'Active').length;
   const courses = new Set(students.map((student) => student.course)).size;
 
   const rows = students
-    .map(
-      (student) => `
-        <tr>
-          <td><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(student.email)}</span></td>
-          <td>${escapeHtml(student.course)}</td>
+    .map((student, index) => {
+      const course = courseColors(student.course);
+      const status = statusStyle(student.status);
+      return `
+        <tr style="animation-delay:${Math.min(index, 8) * 35}ms">
+          <td>
+            <div class="student-cell">
+              <span class="avatar" style="background:${avatarGradient(student.name)}">${escapeHtml(initials(student.name))}</span>
+              <div>
+                <strong>${escapeHtml(student.name)}</strong>
+                <span>${escapeHtml(student.email)}</span>
+              </div>
+            </div>
+          </td>
+          <td><span class="chip" style="background:${course.bg}; color:${course.fg}">${escapeHtml(student.course)}</span></td>
           <td>${escapeHtml(student.year)}</td>
-          <td><span class="badge ${student.status === 'Active' ? 'active' : ''}">${escapeHtml(student.status)}</span></td>
+          <td><span class="badge" style="background:${status.bg}; color:${status.fg}"><i style="background:${status.dot}"></i>${escapeHtml(student.status)}</span></td>
           <td>
             <form method="post" action="/students/${encodeURIComponent(student.id)}/delete">
-              <button class="icon-button" type="submit" title="Delete ${escapeHtml(student.name)}">Delete</button>
+              <button class="icon-button" type="submit" title="Delete ${escapeHtml(student.name)}">🗑️ Delete</button>
             </form>
           </td>
-        </tr>`,
-    )
+        </tr>`;
+    })
     .join('');
 
   const errorPanel = errors.length
     ? `<div class="alert">${errors.map((error) => `<p>${escapeHtml(error)}</p>`).join('')}</div>`
     : '';
-  const noticePanel = notice ? `<div class="notice">${escapeHtml(notice)}</div>` : '';
+  const noticePanel = notice ? `<div class="notice">✨ ${escapeHtml(notice)}</div>` : '';
 
   return `<!doctype html>
 <html lang="en">
@@ -451,63 +578,96 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
     <style>
       :root {
-        color-scheme: light;
-        --ink: #0f172a;
-        --muted: #64748b;
-        --line: #e2e8f0;
-        --panel: #ffffff;
-        --soft: #f8fafc;
-        --navy-1: #0b2a4a;
-        --navy-2: #163d59;
-        --teal: #0f9c8f;
-        --teal-dark: #0b7d72;
-        --amber: #d99a21;
-        --red: #dc4747;
-        --red-dark: #b93333;
-        --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-        --shadow-md: 0 8px 24px -8px rgba(15, 23, 42, 0.16);
-        --shadow-lg: 0 20px 44px -20px rgba(11, 42, 74, 0.35);
-        --radius: 14px;
+        color-scheme: dark;
+        --ink: #f4f2fb;
+        --muted: #b3aed6;
+        --line: rgba(255, 255, 255, 0.14);
+        --panel: rgba(255, 255, 255, 0.06);
+        --soft: rgba(255, 255, 255, 0.04);
+        --indigo: #8b7cf6;
+        --indigo-dark: #6d5bd0;
+        --violet: #a78bfa;
+        --pink: #e9a8f2;
+        --amber: #fbbf24;
+        --emerald: #34d399;
+        --sky: #38bdf8;
+        --rose: #fb7185;
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+        --shadow-md: 0 16px 34px -16px rgba(20, 10, 50, 0.6);
+        --shadow-lg: 0 30px 70px -28px rgba(20, 10, 50, 0.75);
+        --radius: 18px;
       }
 
       * { box-sizing: border-box; }
 
       body {
         margin: 0;
+        min-height: 100vh;
         font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         color: var(--ink);
+        position: relative;
         background:
-          radial-gradient(1100px 480px at 12% -10%, rgba(15, 156, 143, 0.08), transparent),
-          radial-gradient(900px 420px at 100% 0%, rgba(11, 42, 74, 0.06), transparent),
-          #f1f5f9;
+          linear-gradient(180deg, #100c22 0%, #201941 20%, #362a5f 40%, #4c3d74 60%, #6c5a8f 82%, #8571a3 100%);
         -webkit-font-smoothing: antialiased;
       }
 
-      header {
-        background: linear-gradient(120deg, var(--navy-1) 0%, var(--navy-2) 55%, #0e4a63 100%);
-        color: #fff;
-        padding: 30px clamp(18px, 4vw, 48px);
-        box-shadow: var(--shadow-lg);
-        position: relative;
-        overflow: hidden;
-      }
-
-      header::after {
-        content: "";
-        position: absolute;
+      .stars {
+        position: fixed;
         inset: 0;
-        background: radial-gradient(600px 220px at 85% -40%, rgba(15, 156, 143, 0.35), transparent);
+        background-image:
+          radial-gradient(1.4px 1.4px at 8% 12%, #fff, transparent),
+          radial-gradient(1px 1px at 22% 28%, #fff, transparent),
+          radial-gradient(1.2px 1.2px at 38% 8%, #fff, transparent),
+          radial-gradient(1px 1px at 54% 22%, #fff, transparent),
+          radial-gradient(1.6px 1.6px at 68% 6%, #fff, transparent),
+          radial-gradient(1px 1px at 82% 18%, #fff, transparent),
+          radial-gradient(1.2px 1.2px at 94% 30%, #fff, transparent),
+          radial-gradient(1px 1px at 14% 42%, #fff, transparent),
+          radial-gradient(1.4px 1.4px at 46% 38%, #fff, transparent),
+          radial-gradient(1px 1px at 74% 44%, #fff, transparent);
+        background-repeat: repeat;
+        background-size: 340px 340px;
+        opacity: 0.5;
         pointer-events: none;
       }
 
+      .field-glow {
+        position: fixed;
+        bottom: -14%;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 140%;
+        height: 45%;
+        background:
+          radial-gradient(60% 100% at 20% 100%, rgba(139, 124, 246, 0.28), transparent),
+          radial-gradient(50% 100% at 80% 100%, rgba(233, 168, 242, 0.22), transparent),
+          radial-gradient(70% 100% at 50% 100%, rgba(76, 61, 116, 0.4), transparent);
+        filter: blur(30px);
+        pointer-events: none;
+      }
+
+      @keyframes fadeUp {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      header {
+        position: relative;
+        z-index: 1;
+        padding: 30px clamp(18px, 4vw, 48px);
+        border-bottom: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.04);
+        backdrop-filter: blur(20px) saturate(140%);
+        -webkit-backdrop-filter: blur(20px) saturate(140%);
+      }
+
       .topbar {
-        max-width: 1200px;
+        max-width: 1240px;
         margin: 0 auto;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 18px;
-        position: relative;
       }
 
       .brand {
@@ -522,13 +682,10 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         width: 46px;
         height: 46px;
         flex-shrink: 0;
-        border-radius: 12px;
-        background: linear-gradient(135deg, var(--teal), #0c6f65);
-        box-shadow: 0 6px 16px -4px rgba(15, 156, 143, 0.55);
-        font-family: "Sora", Inter, sans-serif;
-        font-weight: 800;
-        font-size: 1.15rem;
-        color: #fff;
+        border-radius: 50%;
+        border: 2px dashed rgba(167, 139, 250, 0.7);
+        color: var(--violet);
+        font-size: 1.2rem;
       }
 
       .brand strong {
@@ -537,12 +694,16 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         font-size: clamp(1.3rem, 2.6vw, 1.85rem);
         letter-spacing: -0.01em;
         font-weight: 700;
+        background: linear-gradient(90deg, #fff, var(--pink));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
       }
 
       .brand span {
         display: block;
         margin-top: 3px;
-        color: rgba(255, 255, 255, 0.72);
+        color: var(--muted);
         font-size: 0.92rem;
       }
 
@@ -550,12 +711,12 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         display: flex;
         align-items: center;
         gap: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.06);
         backdrop-filter: blur(6px);
         border-radius: 999px;
         padding: 9px 16px;
-        color: rgba(255, 255, 255, 0.92);
+        color: var(--ink);
         font-size: 0.86rem;
         font-weight: 600;
       }
@@ -564,12 +725,20 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         width: 8px;
         height: 8px;
         border-radius: 50%;
-        background: #34d399;
-        box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.25);
+        background: #4ade80;
+        box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.3);
+        animation: pulse 2s ease-in-out infinite;
+      }
+
+      @keyframes pulse {
+        0%, 100% { box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.3); }
+        50% { box-shadow: 0 0 0 7px rgba(74, 222, 128, 0.12); }
       }
 
       main {
-        max-width: 1200px;
+        position: relative;
+        z-index: 1;
+        max-width: 1240px;
         margin: 0 auto;
         padding: 32px clamp(18px, 4vw, 48px) 56px;
       }
@@ -586,25 +755,36 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         border: 1px solid var(--line);
         border-radius: var(--radius);
         box-shadow: var(--shadow-sm);
-        transition: box-shadow 0.2s ease, transform 0.2s ease;
+        backdrop-filter: blur(22px) saturate(140%);
+        -webkit-backdrop-filter: blur(22px) saturate(140%);
+        transition: box-shadow 0.2s ease, transform 0.2s ease, background 0.2s ease;
+        animation: fadeUp 0.4s ease both;
       }
 
       .stat {
-        padding: 20px 22px;
+        padding: 22px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
+        position: relative;
+        overflow: hidden;
+        border-top: 3px solid transparent;
       }
+
+      .stat.c-indigo { border-top-color: var(--indigo); }
+      .stat.c-emerald { border-top-color: var(--emerald); }
+      .stat.c-pink { border-top-color: var(--pink); }
 
       .stat:hover {
         box-shadow: var(--shadow-md);
-        transform: translateY(-2px);
+        transform: translateY(-3px);
+        background: rgba(255, 255, 255, 0.09);
       }
 
       .stat span {
         color: var(--muted);
-        font-size: 0.86rem;
+        font-size: 0.84rem;
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.04em;
@@ -614,20 +794,23 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         display: block;
         margin-top: 6px;
         font-family: "Sora", Inter, sans-serif;
-        font-size: 2.1rem;
-        color: var(--navy-1);
+        font-size: 2.15rem;
+        color: var(--ink);
       }
 
       .stat-icon {
-        width: 42px;
-        height: 42px;
+        width: 46px;
+        height: 46px;
         flex-shrink: 0;
-        border-radius: 10px;
+        border-radius: 12px;
         display: grid;
         place-items: center;
-        font-size: 1.15rem;
-        background: linear-gradient(135deg, rgba(15, 156, 143, 0.14), rgba(15, 156, 143, 0.05));
+        font-size: 1.25rem;
       }
+
+      .stat.c-indigo .stat-icon { background: linear-gradient(135deg, rgba(139, 124, 246, 0.28), rgba(167, 139, 250, 0.14)); }
+      .stat.c-emerald .stat-icon { background: linear-gradient(135deg, rgba(52, 211, 153, 0.28), rgba(56, 189, 248, 0.14)); }
+      .stat.c-pink .stat-icon { background: linear-gradient(135deg, rgba(233, 168, 242, 0.28), rgba(251, 191, 36, 0.14)); }
 
       .grid {
         display: grid;
@@ -647,7 +830,7 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         font-family: "Sora", Inter, sans-serif;
         font-weight: 700;
         font-size: 1.02rem;
-        color: var(--navy-1);
+        color: var(--ink);
         display: flex;
         align-items: center;
         gap: 9px;
@@ -671,37 +854,44 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         width: 100%;
         min-height: 44px;
         border: 1.5px solid var(--line);
-        border-radius: 9px;
+        border-radius: 11px;
         padding: 0 13px;
         font: inherit;
         color: var(--ink);
-        background: #fff;
-        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        background: rgba(255, 255, 255, 0.06);
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+      }
+
+      input::placeholder { color: rgba(244, 242, 251, 0.4); }
+
+      select option {
+        color: #1a1330;
       }
 
       input:focus, select:focus {
         outline: none;
-        border-color: var(--teal);
-        box-shadow: 0 0 0 3px rgba(15, 156, 143, 0.15);
+        border-color: var(--violet);
+        background: rgba(255, 255, 255, 0.1);
+        box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.2);
       }
 
       button {
         min-height: 44px;
         border: 0;
-        border-radius: 9px;
+        border-radius: 11px;
         padding: 0 16px;
         font: inherit;
         font-weight: 700;
-        color: #fff;
-        background: linear-gradient(135deg, var(--teal), var(--teal-dark));
-        box-shadow: 0 6px 14px -4px rgba(15, 156, 143, 0.5);
+        color: #241c3d;
+        background: linear-gradient(135deg, #ffffff, #efe9ff);
+        box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.5);
         cursor: pointer;
         transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
       }
 
       button:hover {
         transform: translateY(-1px);
-        filter: brightness(1.04);
+        filter: brightness(1.03);
       }
 
       button:active {
@@ -711,8 +901,8 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
       .icon-button {
         min-height: 34px;
         color: #fff;
-        background: linear-gradient(135deg, var(--red), var(--red-dark));
-        box-shadow: 0 4px 10px -3px rgba(220, 71, 71, 0.5);
+        background: linear-gradient(135deg, var(--rose), #c0325c);
+        box-shadow: 0 4px 10px -3px rgba(251, 113, 133, 0.5);
         font-size: 0.84rem;
         font-weight: 700;
       }
@@ -720,14 +910,14 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
       .alert, .notice {
         margin: 0 22px 16px;
         padding: 12px 14px;
-        border-radius: 10px;
+        border-radius: 12px;
         font-size: 0.9rem;
       }
 
       .alert {
-        border: 1px solid #f3c2c2;
-        background: #fff1f1;
-        color: #8a2b2b;
+        border: 1px solid rgba(251, 113, 133, 0.4);
+        background: rgba(251, 113, 133, 0.12);
+        color: #ffd7dd;
       }
 
       .alert p {
@@ -739,9 +929,9 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
       }
 
       .notice {
-        border: 1px solid #b8dbc9;
-        background: #eefaf4;
-        color: #0c5b41;
+        border: 1px solid rgba(52, 211, 153, 0.4);
+        background: rgba(52, 211, 153, 0.14);
+        color: #b6f5d8;
         font-weight: 600;
       }
 
@@ -753,7 +943,7 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
       table {
         width: 100%;
         border-collapse: collapse;
-        min-width: 720px;
+        min-width: 760px;
       }
 
       th, td {
@@ -774,14 +964,35 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
 
       tbody tr {
         transition: background 0.12s ease;
+        animation: fadeUp 0.35s ease both;
       }
 
       tbody tr:hover {
-        background: rgba(15, 156, 143, 0.04);
+        background: rgba(255, 255, 255, 0.05);
       }
 
       tbody tr:last-child td {
         border-bottom: none;
+      }
+
+      .student-cell {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .avatar {
+        width: 38px;
+        height: 38px;
+        flex-shrink: 0;
+        border-radius: 11px;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        font-family: "Sora", Inter, sans-serif;
+        font-weight: 700;
+        font-size: 0.82rem;
+        box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.5);
       }
 
       td strong {
@@ -795,25 +1006,38 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         font-size: 0.86rem;
       }
 
-      .badge {
+      .chip {
         display: inline-block;
+        padding: 5px 11px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 0.78rem;
+        letter-spacing: 0.01em;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
         margin: 0;
         padding: 5px 11px;
         border-radius: 999px;
-        color: #8a5a06;
-        background: #fff3d6;
         font-weight: 700;
         font-size: 0.78rem;
         letter-spacing: 0.02em;
       }
 
-      .badge.active {
-        color: #0e5944;
-        background: #ddf6eb;
+      .badge i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        display: inline-block;
       }
 
       footer {
-        max-width: 1200px;
+        position: relative;
+        z-index: 1;
+        max-width: 1240px;
         margin: 0 auto;
         padding: 0 clamp(18px, 4vw, 48px) 40px;
         color: var(--muted);
@@ -834,10 +1058,12 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
     </style>
   </head>
   <body>
+    <div class="stars"></div>
+    <div class="field-glow"></div>
     <header>
       <div class="topbar">
         <div class="brand">
-          <div class="brand-mark">SM</div>
+          <div class="brand-mark">🎓</div>
           <div>
             <strong>Student Management System</strong>
             <span>Manage students, courses, years, and enrollment status.</span>
@@ -846,16 +1072,16 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
         <div style="display:flex; align-items:center; gap:12px;">
           <div class="health"><span class="health-dot"></span> System status: Operational</div>
           <form method="post" action="/logout">
-            <button type="submit" style="background:rgba(255,255,255,0.12); box-shadow:none; border:1px solid rgba(255,255,255,0.3);">Log Out</button>
+            <button type="submit" style="background:rgba(255,255,255,0.1); color:#f4f2fb; box-shadow:none; border:1px solid var(--line);">Log Out</button>
           </form>
         </div>
       </div>
     </header>
     <main>
       <section class="stats" aria-label="Student summary">
-        <div class="stat"><div><span>Total Students</span><strong>${total}</strong></div><div class="stat-icon">🎓</div></div>
-        <div class="stat"><div><span>Active Students</span><strong>${active}</strong></div><div class="stat-icon">✅</div></div>
-        <div class="stat"><div><span>Courses</span><strong>${courses}</strong></div><div class="stat-icon">📚</div></div>
+        <div class="stat c-indigo"><div><span>Total Students</span><strong>${total}</strong></div><div class="stat-icon">🎓</div></div>
+        <div class="stat c-emerald"><div><span>Active Students</span><strong>${active}</strong></div><div class="stat-icon">✅</div></div>
+        <div class="stat c-pink"><div><span>Courses</span><strong>${courses}</strong></div><div class="stat-icon">📚</div></div>
       </section>
 
       <section class="grid">
@@ -905,14 +1131,14 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
                 </tr>
               </thead>
               <tbody>
-                ${rows || '<tr><td colspan="5">No students yet.</td></tr>'}
+                ${rows || '<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:36px 22px;">🌱 No students yet &mdash; add your first one to get started.</td></tr>'}
               </tbody>
             </table>
           </div>
         </section>
       </section>
     </main>
-    <footer>Student Management System &middot; Built with Node.js, secured and deployed via GitHub Actions</footer>
+    <footer>Student Management System &middot; Developed by Sahil</footer>
   </body>
 </html>`;
 }
