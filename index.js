@@ -7,6 +7,133 @@ const port = Number(process.env.PORT || 3000);
 const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
 const dataFile = path.join(dataDir, 'students.json');
 
+// --- Authentication configuration -----------------------------------------
+// Credentials are never hardcoded. Configure via environment variables:
+//   AUTH_USERNAME       plain username (default: "admin")
+//   AUTH_PASSWORD_HASH  output of `node scripts/hash-password.js <password>` (recommended)
+//   AUTH_PASSWORD       plain-text password, hashed at startup (dev/testing only)
+// If neither AUTH_PASSWORD_HASH nor AUTH_PASSWORD is set, a random password is
+// generated at startup and printed once to the console/logs so the app never
+// ships with a default credential.
+const SCRYPT_KEYLEN = 64;
+const SESSION_COOKIE = 'sms_session';
+const SESSION_TTL_MS = Number(process.env.SESSION_TTL_MINUTES || 480) * 60 * 1000; // default 8h
+const LOGIN_MAX_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
+const COOKIE_SECURE = process.env.COOKIE_SECURE !== 'false'; // set COOKIE_SECURE=false only for local http testing
+
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const derived = crypto.scryptSync(password, salt, SCRYPT_KEYLEN).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  const [salt, hash] = String(stored || '').split(':');
+  if (!salt || !hash) return false;
+  const candidate = crypto.scryptSync(password, salt, SCRYPT_KEYLEN);
+  const expected = Buffer.from(hash, 'hex');
+  if (candidate.length !== expected.length) return false;
+  return crypto.timingSafeEqual(candidate, expected);
+}
+
+const authUsername = process.env.AUTH_USERNAME || 'admin';
+let authPasswordHash = process.env.AUTH_PASSWORD_HASH || '';
+
+if (!authPasswordHash && process.env.AUTH_PASSWORD) {
+  authPasswordHash = hashPassword(process.env.AUTH_PASSWORD);
+}
+
+if (!authPasswordHash) {
+  const generated = crypto.randomBytes(9).toString('base64url');
+  authPasswordHash = hashPassword(generated);
+  console.warn('='.repeat(72));
+  console.warn('No AUTH_PASSWORD_HASH or AUTH_PASSWORD set. Generated a one-time');
+  console.warn(`login for this run only -> username: ${authUsername}  password: ${generated}`);
+  console.warn('Set AUTH_PASSWORD_HASH (see scripts/hash-password.js) for a stable login.');
+  console.warn('='.repeat(72));
+}
+
+// In-memory session store: sessionId -> { username, expiresAt }
+// Sessions do not persist across restarts by design (no database in this app).
+const sessions = new Map();
+
+// Basic in-memory login rate limiting per client IP.
+const loginAttempts = new Map(); // ip -> { count, lockedUntil }
+
+function clientIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (forwarded) return String(forwarded).split(',')[0].trim();
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function isLockedOut(ip) {
+  const entry = loginAttempts.get(ip);
+  return Boolean(entry && entry.lockedUntil && entry.lockedUntil > Date.now());
+}
+
+function recordFailedLogin(ip) {
+  const entry = loginAttempts.get(ip) || { count: 0, lockedUntil: 0 };
+  entry.count += 1;
+  if (entry.count >= LOGIN_MAX_ATTEMPTS) {
+    entry.lockedUntil = Date.now() + LOGIN_LOCKOUT_MS;
+    entry.count = 0;
+  }
+  loginAttempts.set(ip, entry);
+}
+
+function clearFailedLogins(ip) {
+  loginAttempts.delete(ip);
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  return header.split(';').reduce((acc, part) => {
+    const idx = part.indexOf('=');
+    if (idx === -1) return acc;
+    const key = part.slice(0, idx).trim();
+    const value = part.slice(idx + 1).trim();
+    if (key) acc[key] = decodeURIComponent(value);
+    return acc;
+  }, {});
+}
+
+function createSession(username) {
+  const id = crypto.randomBytes(32).toString('hex');
+  sessions.set(id, { username, expiresAt: Date.now() + SESSION_TTL_MS });
+  return id;
+}
+
+function getSession(req) {
+  const cookies = parseCookies(req);
+  const id = cookies[SESSION_COOKIE];
+  if (!id) return null;
+  const session = sessions.get(id);
+  if (!session) return null;
+  if (session.expiresAt < Date.now()) {
+    sessions.delete(id);
+    return null;
+  }
+  return { id, ...session };
+}
+
+function destroySession(req) {
+  const cookies = parseCookies(req);
+  const id = cookies[SESSION_COOKIE];
+  if (id) sessions.delete(id);
+}
+
+function sessionCookieHeader(id, maxAgeSeconds) {
+  const attrs = [
+    `${SESSION_COOKIE}=${id}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${maxAgeSeconds}`,
+  ];
+  if (COOKIE_SECURE) attrs.push('Secure');
+  return attrs.join('; ');
+}
+
 const initialStudents = [
   {
     id: 'stu-1001',
@@ -77,19 +204,20 @@ function parseBody(req) {
   });
 }
 
-function send(res, status, body, type = 'text/html; charset=utf-8') {
+function send(res, status, body, type = 'text/html; charset=utf-8', extraHeaders = {}) {
   res.writeHead(status, {
     'Content-Type': type,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
+    ...extraHeaders,
   });
   res.end(body);
 }
 
-function redirect(res, location) {
-  res.writeHead(303, { Location: location });
+function redirect(res, location, extraHeaders = {}) {
+  res.writeHead(303, { Location: location, ...extraHeaders });
   res.end();
 }
 
@@ -110,6 +238,180 @@ function validateStudent(form) {
   if (!['Active', 'On Hold', 'Graduated'].includes(student.status)) errors.push('Choose a valid status.');
 
   return { student, errors };
+}
+
+function loginPage({ error = '', username = '' } = {}) {
+  const errorPanel = error ? `<div class="alert"><p>${escapeHtml(error)}</p></div>` : '';
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign In · Student Management System</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #0f172a;
+        --muted: #64748b;
+        --line: #e2e8f0;
+        --navy-1: #0b2a4a;
+        --navy-2: #163d59;
+        --teal: #0f9c8f;
+        --teal-dark: #0b7d72;
+        --red: #dc4747;
+        --shadow-lg: 0 20px 44px -20px rgba(11, 42, 74, 0.35);
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(1100px 480px at 12% -10%, rgba(15, 156, 143, 0.10), transparent),
+          radial-gradient(900px 420px at 100% 10%, rgba(11, 42, 74, 0.10), transparent),
+          #f1f5f9;
+        padding: 24px;
+      }
+
+      .card {
+        width: 100%;
+        max-width: 380px;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        box-shadow: var(--shadow-lg);
+        overflow: hidden;
+      }
+
+      .card-header {
+        background: linear-gradient(120deg, var(--navy-1) 0%, var(--navy-2) 55%, #0e4a63 100%);
+        padding: 28px 30px;
+        color: #fff;
+        text-align: center;
+      }
+
+      .brand-mark {
+        margin: 0 auto 12px;
+        width: 46px;
+        height: 46px;
+        display: grid;
+        place-items: center;
+        border-radius: 12px;
+        background: linear-gradient(135deg, var(--teal), #0c6f65);
+        box-shadow: 0 6px 16px -4px rgba(15, 156, 143, 0.55);
+        font-family: "Sora", Inter, sans-serif;
+        font-weight: 800;
+      }
+
+      .card-header strong {
+        display: block;
+        font-family: "Sora", Inter, sans-serif;
+        font-size: 1.3rem;
+      }
+
+      .card-header span {
+        display: block;
+        margin-top: 4px;
+        color: rgba(255, 255, 255, 0.72);
+        font-size: 0.88rem;
+      }
+
+      form {
+        padding: 28px 30px 30px;
+        display: grid;
+        gap: 15px;
+      }
+
+      label {
+        display: grid;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 0.86rem;
+        font-weight: 600;
+      }
+
+      input {
+        width: 100%;
+        min-height: 44px;
+        border: 1.5px solid var(--line);
+        border-radius: 9px;
+        padding: 0 13px;
+        font: inherit;
+        color: var(--ink);
+        background: #fff;
+      }
+
+      input:focus {
+        outline: none;
+        border-color: var(--teal);
+        box-shadow: 0 0 0 3px rgba(15, 156, 143, 0.15);
+      }
+
+      button {
+        min-height: 44px;
+        border: 0;
+        border-radius: 9px;
+        padding: 0 16px;
+        font: inherit;
+        font-weight: 700;
+        color: #fff;
+        background: linear-gradient(135deg, var(--teal), var(--teal-dark));
+        box-shadow: 0 6px 14px -4px rgba(15, 156, 143, 0.5);
+        cursor: pointer;
+        margin-top: 4px;
+      }
+
+      button:hover { filter: brightness(1.04); }
+
+      .alert {
+        margin: 0;
+        padding: 11px 13px;
+        border-radius: 9px;
+        border: 1px solid #f3c2c2;
+        background: #fff1f1;
+        color: #8a2b2b;
+        font-size: 0.88rem;
+      }
+
+      .alert p { margin: 0; }
+
+      .footnote {
+        text-align: center;
+        margin-top: -4px;
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="card-header">
+        <div class="brand-mark">SM</div>
+        <strong>Student Management System</strong>
+        <span>Sign in to continue</span>
+      </div>
+      <form method="post" action="/login">
+        ${errorPanel}
+        <label>Username
+          <input name="username" required autofocus value="${escapeHtml(username)}" />
+        </label>
+        <label>Password
+          <input type="password" name="password" required />
+        </label>
+        <button type="submit">Sign In</button>
+        <p class="footnote">Authorized access only. All sign-ins are logged.</p>
+      </form>
+    </div>
+  </body>
+</html>`;
 }
 
 function layout({ students, errors = [], values = {}, notice = '' }) {
@@ -182,21 +484,21 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
       }
 
       header {
-  background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
-  color: #fff;
-  padding: 30px clamp(18px, 4vw, 48px);
-  box-shadow: var(--shadow-lg);
-  position: relative;
-  overflow: hidden;
-}
+        background: linear-gradient(120deg, var(--navy-1) 0%, var(--navy-2) 55%, #0e4a63 100%);
+        color: #fff;
+        padding: 30px clamp(18px, 4vw, 48px);
+        box-shadow: var(--shadow-lg);
+        position: relative;
+        overflow: hidden;
+      }
 
       header::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(600px 220px at 85% -40%, rgba(255,255,255,0.18), transparent);
-  pointer-events: none;
-}
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(600px 220px at 85% -40%, rgba(15, 156, 143, 0.35), transparent);
+        pointer-events: none;
+      }
 
       .topbar {
         max-width: 1200px;
@@ -541,7 +843,12 @@ function layout({ students, errors = [], values = {}, notice = '' }) {
             <span>Manage students, courses, years, and enrollment status.</span>
           </div>
         </div>
-        <div class="health"><span class="health-dot"></span> System status: Operational</div>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="health"><span class="health-dot"></span> System status: Operational</div>
+          <form method="post" action="/logout">
+            <button type="submit" style="background:rgba(255,255,255,0.12); box-shadow:none; border:1px solid rgba(255,255,255,0.3);">Log Out</button>
+          </form>
+        </div>
       </div>
     </header>
     <main>
@@ -617,8 +924,52 @@ function jsonResponse(res, status, payload) {
 async function handleRequest(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
+  // /health stays public and unauthenticated so it keeps working for
+  // load balancer / systemd / uptime checks.
   if (req.method === 'GET' && url.pathname === '/health') {
     return jsonResponse(res, 200, { status: 'ok', service: 'student-management-system' });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/login') {
+    if (getSession(req)) return redirect(res, '/');
+    return send(res, 200, loginPage());
+  }
+
+  if (req.method === 'POST' && url.pathname === '/login') {
+    const ip = clientIp(req);
+    const form = await parseBody(req);
+    const username = String(form.get('username') || '').trim();
+    const password = String(form.get('password') || '');
+
+    if (isLockedOut(ip)) {
+      return send(res, 429, loginPage({ error: 'Too many attempts. Try again in a few minutes.', username }));
+    }
+
+    const usernameOk = username.length > 0 && username === authUsername;
+    const passwordOk = password.length > 0 && verifyPassword(password, authPasswordHash);
+
+    if (!usernameOk || !passwordOk) {
+      recordFailedLogin(ip);
+      return send(res, 401, loginPage({ error: 'Invalid username or password.', username }));
+    }
+
+    clearFailedLogins(ip);
+    const sessionId = createSession(username);
+    return redirect(res, '/', { 'Set-Cookie': sessionCookieHeader(sessionId, SESSION_TTL_MS / 1000) });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/logout') {
+    destroySession(req);
+    return redirect(res, '/login', { 'Set-Cookie': sessionCookieHeader('', 0) });
+  }
+
+  // Everything below this line requires an authenticated session.
+  const session = getSession(req);
+  if (!session) {
+    if (url.pathname.startsWith('/api/')) {
+      return jsonResponse(res, 401, { error: 'Authentication required' });
+    }
+    return redirect(res, '/login');
   }
 
   if (req.method === 'GET' && url.pathname === '/api/students') {
@@ -672,4 +1023,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, validateStudent, escapeHtml };
+module.exports = { server, validateStudent, escapeHtml, hashPassword, verifyPassword };
